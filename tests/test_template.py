@@ -585,6 +585,7 @@ def assert_the_sibling_check(dst: Path, pkg: str) -> None:
     (job,) = parsed["jobs"].values()
     assert job["name"] == "siblings"
     assert job["if"] == "vars.WORKFLOW_SIBLINGS != 'off'", "its switch alone"
+    assert text.count("WORKFLOW_") == 1, "its switch, in that condition alone"
     checkout, setup, run = job["steps"]
     assert checkout["with"] == {"persist-credentials": False}, "conventions §13"
     assert setup["uses"].startswith("astral-sh/setup-uv@")
