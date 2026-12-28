@@ -1,6 +1,6 @@
 """What the template tests share: the family's variants and their answers, the render, and
 the tools a test runs on a render (ruff, git, copier's skip matcher, the readers of a rendered
-module's names).
+module's names and of the live workflow's pytest step).
 
 ``conftest.py`` renders each variant once per session from these answers; a test module
 imports what it reads from here.
@@ -13,6 +13,7 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import jinja2
 import yaml
@@ -298,6 +299,20 @@ def live_secrets(answers: dict[str, object]) -> list[str]:
     parsed = yaml.safe_load(str(answers.get("live_secrets", "[]")))
     assert isinstance(parsed, list)
     return parsed
+
+
+def live_pytest_step(workflow: dict[str, Any]) -> dict[str, Any]:
+    """The step of a render's ``live.yml`` that runs the live tests (#374): the one step of the
+    workflow whose command runs pytest, which has no ``name``, in the job ``live``, whatever
+    job or step stands beside them."""
+    found = [
+        (name, step)
+        for name, job in workflow["jobs"].items()
+        for step in job.get("steps", [])
+        if "pytest" in str(step.get("run", ""))
+    ]
+    assert [name for name, _ in found] == ["live"], found
+    return found[0][1]
 
 
 def module(dst: Path, answers: dict[str, object], name: str) -> ast.Module:

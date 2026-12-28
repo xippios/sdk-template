@@ -38,6 +38,7 @@ from helpers import (
     key_envs,
     keyed,
     keywords,
+    live_pytest_step,
     live_secrets,
     module,
     package_dir,
@@ -511,9 +512,10 @@ def test_a_multi_tenant_source_without_a_key_names_its_credential_in_the_live_se
     assert [entry for entry in entries(dst, answers) if entry[0] in names] == [
         (name, True, True) for name in names
     ]
-    workflow = yaml.safe_load((dst / ".github/workflows/live.yml").read_text())
-    (step,) = [step for step in workflow["jobs"]["live"]["steps"] if "env" in step]
+    live = (dst / ".github/workflows/live.yml").read_text()
+    step = live_pytest_step(yaml.safe_load(live))
     assert list(step["env"]) == ["XIPPIOS_LIVE_TESTS", *names]
+    assert live.count("secrets") == len(names), "the pytest step alone reads a secret"
     record = (dst / ".claude/commands/record-fixture.md").read_text()
     assert "`" + "` and `".join(names) + "`" in record
     with_key = {k: v for k, v in answers.items() if k != "live_secrets"}
