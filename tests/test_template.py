@@ -54,6 +54,7 @@ from helpers import (
     key_envs,
     keyed,
     kinds_unnamed,
+    live_pytest_step,
     live_secrets,
     package_dir,
     ruff,
@@ -583,6 +584,8 @@ def assert_the_sibling_check(dst: Path, pkg: str) -> None:
     assert parsed["permissions"] == {"contents": "read"}
     (job,) = parsed["jobs"].values()
     assert job["name"] == "siblings"
+    assert job["if"] == "vars.WORKFLOW_SIBLINGS != 'off'", "its switch alone"
+    assert text.count("WORKFLOW_") == 1, "its switch, in that condition alone"
     checkout, setup, run = job["steps"]
     assert checkout["with"] == {"persist-credentials": False}, "conventions §13"
     assert setup["uses"].startswith("astral-sh/setup-uv@")
@@ -602,26 +605,30 @@ def assert_the_live_env(dst: Path, keys: list[str], secrets: list[str]) -> None:
     then the others the answer ``live_secrets`` names (#105), in its order; a render with no
     key names no key at all (row 61 b). The run takes ``--assert=plain`` beside
     ``--tb=short``, so a failed assertion prints no value it compared, a record of the
-    upstream among them, into a log that is public (#58)."""
+    upstream among them, into a log that is public (#58). The job is read by its name and
+    the step by its command, so a job or a step beside them reads no secret either (#374)."""
     text = (dst / ".github/workflows/live.yml").read_text()
     workflow = yaml.safe_load(text)
     triggers = workflow[True]  # YAML 1.1 reads the key `on` as a boolean
     assert set(triggers) == {"schedule", "workflow_dispatch"}
     assert workflow["permissions"] == {"contents": "read"}
     assert "env" not in workflow, "the secret reaches the pytest step only"
-    (job,) = workflow["jobs"].values()
+    job = workflow["jobs"]["live"]
     assert "env" not in job, "the secret reaches the pytest step only"
-    *setup, pytest_step = job["steps"]
+    pytest_step = live_pytest_step(workflow)
     assert pytest_step["run"] == LIVE_RUN, "every live test"
-    assert all("env" not in step for step in setup), "checkout and uv sync never see it"
-    checkout = setup[0]
-    assert checkout["uses"].startswith("actions/checkout@")
-    assert checkout["with"] == {"persist-credentials": False}, "conventions §13"
+    beside = [step for step in job["steps"] if step is not pytest_step]
+    assert all("env" not in step for step in beside), "checkout and uv sync never see it"
+    assert beside[0]["uses"].startswith("actions/checkout@")
+    steps = [step for each in workflow["jobs"].values() for step in each.get("steps", [])]
+    for step in steps:
+        if step.get("uses", "").startswith("actions/checkout@"):
+            assert step.get("with") == {"persist-credentials": False}, "conventions §13"
     expected_env: dict[str, str] = {"XIPPIOS_LIVE_TESTS": "1"}
     for name in [*keys, *secrets]:
         expected_env[name] = f"${{{{ secrets.{name} }}}}"
         assert text.count(f"${{{{ secrets.{name} }}}}") == 1
-    assert text.count("secrets.") == len(keys) + len(secrets)
+    assert text.count("secrets") == len(keys) + len(secrets), "no other job or step reads one"
     if not keys:
         assert "key" not in text.lower()
     assert pytest_step["env"] == expected_env
@@ -2397,25 +2404,27 @@ WORKFLOW_TITLES = {
     "conventions.yml": "Conventions",
     "adr-index.yml": "ADR index",
 }
-# The workflows a variable switches on their one job, on unless it is `off`, the
+# The workflows a variable switches on the job named as the file, on unless it is `off`, the
 # repository's value over the organization's; CI and the release train carry none.
 SWITCHED = {"live.yml": "WORKFLOW_LIVE", "siblings.yml": "WORKFLOW_SIBLINGS"}
 
 
 def test_each_workflow_has_its_title_and_its_switch(variant: tuple[str, Path]) -> None:
     """#249: every workflow of a render takes its title by the organization's rule, and
-    ``live.yml`` and ``siblings.yml`` hold their switch in their one job's condition, so a
-    variable ``WORKFLOW_LIVE`` of ``off`` skips the live tests and the check reports as
-    skipped; ``ci.yml`` and ``publish.yml`` hold none and always run."""
+    ``live.yml`` and ``siblings.yml`` hold their switch in the condition of the job named as
+    the file, so a variable ``WORKFLOW_LIVE`` of ``off`` skips the live tests and the check
+    reports as skipped, whatever else the condition asks and whatever job stands beside it
+    (#374); ``ci.yml`` and ``publish.yml`` hold none and always run."""
     _, dst = variant
     for path in sorted((dst / ".github/workflows").glob("*.yml")):
         text = path.read_text()
         workflow = yaml.safe_load(text)
         assert workflow["name"] == WORKFLOW_TITLES[path.name], path.name
         if path.name in SWITCHED:
-            (job,) = workflow["jobs"].values()
-            assert job["if"] == f"vars.{SWITCHED[path.name]} != 'off'", path.name
-            assert text.count("WORKFLOW_") == 1, path.name
+            condition = workflow["jobs"][path.stem]["if"]
+            assert f"vars.{SWITCHED[path.name]} != 'off'" in condition.split(" && "), path.name
+            assert "||" not in condition, f"{path.name}: `off` skips the job, whatever else holds"
+            assert set(re.findall(r"WORKFLOW_\w+", text)) == {SWITCHED[path.name]}, path.name
         elif path.name not in TRIGGER_FILES:
             assert "WORKFLOW_" not in text, f"{path.name} always runs"
 
