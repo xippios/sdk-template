@@ -62,6 +62,10 @@ GATEWAY: Answer = ("403", "text/html", 0)
 STARTING_AGAIN = "runner refused by the upstream's gateway, starting again ({} of 3)"
 THREE_TIMES = "refused three times in a row by the upstream's gateway"
 
+# The line that the question writes for each request, by whose form step 3 of the render's
+# /release-prep counts the requests that a run sent before its tests (#376).
+ASKED = "<address>: <status> <content type>"
+
 
 @dataclass
 class Ran:
@@ -263,6 +267,40 @@ def test_the_question_is_one_plain_request(dependent: dict[str, Any], tmp_path: 
             "--user-agent",
             "--write-out",
         }
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "requests"),
+    [
+        (API, ("403", "application/json; charset=utf-8", 0), 2),
+        (("000", "", 7), ("401", "", 0), 2),
+        (GATEWAY, API, 1),
+        (API, GATEWAY, 2),
+    ],
+    ids=["admitted", "failed", "first-refuses", "second-refuses"],
+)
+def test_each_request_writes_one_line_of_the_form_that_is_counted(
+    dependent: dict[str, Any], tmp_path: Path, first: Answer, second: Answer, requests: int
+) -> None:
+    """The standard output holds one line for each request and nothing else: the address, the
+    status and the content type, the status 000 and no type where the request failed, and no
+    line for an address that is not asked after the gateway's page."""
+    answers = {BASE: first, KEYED: second}
+    ran = run_step(dependent, tmp_path, clients=DEPENDENT, answers=answers)
+    assert len(ran.asked) == requests
+    lines = []
+    for address in ran.asked:
+        status, kind, _ = answers[address]
+        line = ASKED.replace("<address>", address).replace("<status>", status)
+        lines.append(line.replace("<content type>", kind))
+    assert ran.lines == lines
+
+
+def test_release_prep_names_the_form_of_the_lines_it_counts(variant: tuple[str, Path]) -> None:
+    """The command names the form that the test above holds the workflow to."""
+    _, dst = variant
+    text = " ".join((dst / ".claude/commands/release-prep.md").read_text().split())
+    assert f"`{ASKED}`" in text
 
 
 @pytest.mark.parametrize(
