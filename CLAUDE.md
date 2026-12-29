@@ -25,11 +25,12 @@ scripts/adr_index.py     writes docs/adr.md and docs/adr.json from the records i
                          fails while either is stale
 tests/                   the template's tests: conftest.py renders each variant once, helpers.py
                          holds their answers, the tools a test runs on a render and the readers
-                         of a rendered module, test_template.py checks the renders, ruff on the
-                         output, the answers' rules and skip-if-exists behaviour, and a module of
-                         its own holds each later concern: test_helpers, test_capture,
-                         test_reference_data, test_repository_files, test_core_adoption,
-                         test_contract, test_citations, test_release_script, test_general_shape
+                         of a rendered module and of the live workflow's pytest step,
+                         test_template.py checks the renders, ruff on the output, the answers'
+                         rules and skip-if-exists behaviour, and a module of its own holds each
+                         later concern: test_helpers, test_capture, test_reference_data,
+                         test_repository_files, test_core_adoption, test_contract,
+                         test_citations, test_release_script, test_general_shape, test_live_gate
 docs/adr/                this repository's design decisions, one NNNN-<slug>.md record each, laid
                          out in its README.md and cited as ADR-NNNN, sdk-core's as
                          `sdk-core ADR-NNNN`: ADR-0002 holds the answers that render the package
@@ -101,13 +102,16 @@ pyproject.toml, uv.lock  the development tooling; version names the latest relea
   sdk-core's conventions and the name of xippios-core that serve it, restating neither. An
   example in a command names no real source.
 - Workflow files are copied verbatim, no `.jinja`, so GitHub's `${{ }}` never meets Jinja,
-  with one exception: `live.yml.jinja` is rendered, because the secrets its pytest step reads
-  are named by the answers, as the README's The workflows of a render says, and its start
-  time comes from `live_schedule`, a hidden answer `copier.yml` computes from the slug. It
-  writes GitHub's own expressions as `{{ '${{' }}` and `{{ '}}' }}`; `tests/test_template.py`
-  checks that no Jinja survives, that the pytest step names each secret exactly once, in
-  the order that section gives, that one with no key names no key, and that the step runs
-  `uv run pytest -m live --tb=short --assert=plain`.
+  with one exception: `live.yml.jinja` is rendered, because the answers name the secrets its
+  pytest step reads and the packages whose addresses it asks before that step, as the
+  README's The workflows of a render says, and its start time comes from `live_schedule`, a
+  hidden answer `copier.yml` computes from the slug. It writes GitHub's own expressions as
+  `{{ '${{' }}` and `{{ '}}' }}`; `tests/test_template.py` checks that no Jinja survives,
+  that the pytest step names each secret exactly once, in the order that section gives, that
+  one with no key names no key, and that the step runs
+  `uv run pytest -m live --tb=short --assert=plain`. `tests/test_live_gate.py` runs the
+  command that asks and the one of the job `restart`, both of which that section tells,
+  offline against stand-ins for the programs they call, and checks what each job may do.
   `.github/workflows/conventions.yml` and `.github/workflows/adr-index.yml` are verbatim
   too and the template's own, each written in the form that the README of xippios/.github
   shows, with no comment. This repository runs the same two files, byte for byte, on its own

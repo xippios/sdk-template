@@ -11,3 +11,6 @@
     sentences on the question and on the job `restart`, its `GH_TOKEN` among them, as a
     render of this release has them — the update never writes a source's `README.md`, and the
     paragraph names each variable that a step takes from a secret or the job's token.
+    `CLAUDE.md` — in the paragraph of `live.yml` under `## Commands`, add the two sentences on
+    a run whose runner the gateway refuses, as a render of this release has them — the update
+    never writes a source's `CLAUDE.md`, and such a run skips the tests and may end green.

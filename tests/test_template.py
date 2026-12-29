@@ -1825,7 +1825,7 @@ def test_release_prep_names_what_its_rows_add(variant: tuple[str, Path]) -> None
 
 # The line that xippios-core's testing plugin prints after a run of the live tests, from core
 # 0.4.1 on (sdk-core#335, `_LiveRequests.line` in xippios/core/testing/plugin.py): the count
-# of the requests the run sent, which a release cites (#237).
+# of the requests the tests sent, their part of the count a release cites (#237, #369).
 LIVE_COUNT = "`requests sent by the live run: <n>`"
 
 # What an adoption's changelog entry names as it stands after the adoption, changed or not
@@ -1839,7 +1839,7 @@ def sentences(text: str) -> list[str]:
 
 
 def test_release_prep_cites_the_count_that_core_prints(variant: tuple[str, Path]) -> None:
-    """#237: ``/release-prep`` takes the count of the live run's requests from the line that
+    """#237: ``/release-prep`` takes the count of the live tests' requests from the line that
     core's testing plugin prints in the log of ``live.yml``, and the header of
     ``tests/test_live.py`` points to that line and the command."""
     _, dst = variant

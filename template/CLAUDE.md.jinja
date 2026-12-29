@@ -85,6 +85,9 @@ Only its `uv run pytest -m live --tb=short --assert=plain` step sees {% if key_e
 Its `uv run pytest -m live --tb=short --assert=plain` step reads no secret: the API needs no
 key.
 {% endif %}
+A run whose runner the upstream's gateway refuses skips that step, and the workflow starts
+again as `README.md` says under Workflows. Such a run says nothing of the tests and is no
+live evidence of a release (`/release-prep`, step 3).
 Every live run takes `--tb=short --assert=plain`, since the log of `live.yml` is public:
 the first keeps a failing test's frame arguments out of it, a raw upstream payload among
 them, and the second the values a failed `assert` compares. A live test asserts on shapes
