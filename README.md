@@ -213,7 +213,19 @@ nor the values a failed assertion compared. Its start time derives from the slug
 sees the secrets, each from the secret of the same name, in this order: the key that
 `api_key_env` names, or a multi-tenant source's reserved tenant's key in its place, the
 `key_env` of each of `source_dependencies`, then each variable that `live_secrets` lists;
-the checkout, setup-uv and `uv sync` see none.
+no other step of the workflow sees one.
+
+Before that step the job `live` asks whether the upstream admits its runner, on the runner
+that then runs the tests, since GitHub gives each job a runner of its own. It sends one
+request without a credential to each address that the code names, the `BASE_URL` of the
+package's `_client.py` and that of each of `source_dependencies`, an address that two of them
+name once. A 403 with `text/html` is the page of the upstream's gateway, which refuses the
+runner: the job asks nothing more, skips the pytest step and ends without a failure, and the
+job `restart` starts the workflow again on a new runner, the count of the tries in the input
+`try`, or ends red after the third refusal in a row. Any other answer, a request that fails
+and a package that names no address let the tests run. What a run that skipped the tests is
+worth to a release, and how a release counts these requests, stands in step 3 of the render's
+`/release-prep`.
 
 Where the import path nests or the source declares a dependency, `siblings.yml` runs
 `.github/scripts/check-siblings.sh` on every pull request and push to `main`, handing it
@@ -230,17 +242,19 @@ another minor of the source fails it. It is a workflow of its own beside `ci.yml
 job there, since `ci.yml` is core's file, which `publish.yml` calls for a release, and a job
 there would tie the package's releases to its siblings. `live.yml` and `siblings.yml` are
 hardened as every workflow of the family (conventions §13): their actions pinned to the
-commits `ci.yml` pins, the checkout keeping no credentials, the token reading only, and
-neither file carries a comment but the version after a pinned action. Every workflow takes
-its title by the organization's rule, `Live tests` and `Siblings` among them, and
-`publish.yml` its title `Publish` with core's bytes.
+commits `ci.yml` pins, the checkout keeping no credentials, the token reading only but in the
+job `restart`, which alone holds `actions: write`, to start the new run, and neither file
+carries a comment but the version after a pinned action. Every workflow takes its title by
+the organization's rule, `Live tests` and `Siblings` among them, and `publish.yml` its title
+`Publish` with core's bytes.
 
 A variable `WORKFLOW_<NAME>`, `on` or `off`, switches a workflow: GitHub reads the
 repository's over the organization's and compares without case, so a workflow runs where
 neither sets one. `live.yml` and `siblings.yml` hold theirs, `WORKFLOW_LIVE` and
-`WORKFLOW_SIBLINGS`, in their one job's condition, so on `off` the check reports as skipped
-and passes, as the check of the ADR index does, which reads `WORKFLOW_ADR_INDEX` itself;
-each job of `conventions.yml` holds `WORKFLOW_CONVENTIONS` in its condition, so on `off` the
+`WORKFLOW_SIBLINGS`, in the condition of the job named as the file, so on `off` the check
+reports as skipped and passes, as the check of the ADR index does, which reads
+`WORKFLOW_ADR_INDEX` itself. The job `restart` waits for `live` and is skipped with it. Each
+job of `conventions.yml` holds `WORKFLOW_CONVENTIONS` in its condition, so on `off` the
 review reports no check, which a ruleset that requires it waits for. `ci.yml` and
 `publish.yml` take no switch and always run. The render's README says the same of each
 workflow the render holds, one paragraph each under `## Workflows`: what it checks, when it
