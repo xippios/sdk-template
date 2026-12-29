@@ -93,10 +93,12 @@ checklist, https://github.com/xippios/sdk-core/blob/main/docs/review-checklist.m
    though its job `live` ends green, and the run that its job `restart` started is the one
    to read (`README.md`, Workflows). The line leaves out the requests by which the job
    `live` asks before the tests whether the upstream admits its runner, one for each address
-   and try, a line each in the log of the step before the pytest step. The release cites the
-   count of the run it names, those requests added, and counts as its live calls the
-   requests of every run it dispatched or ran here, and of each that `restart` started from
-   one of them, added up the same way.
+   and try. The step before the pytest step logs each of them as one line,
+   `<address>: <status> <content type>`, with the status `000` and no type where no answer
+   came, and only the lines of that form count, not an error that `curl` or an import writes
+   beside them. The release cites the count of the run it names, those requests added, and
+   counts as its live calls the requests of every run it dispatched or ran here, and of each
+   that `restart` started from one of them, added up the same way.
 {% endif %}
 {{ 4 - skip }}. **SemVer**, by conventions §12: an adoption of a core minor is a breaking
    change, whatever else the release brings, and its fragment is `breaking`. Read the
