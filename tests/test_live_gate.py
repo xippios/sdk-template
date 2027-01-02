@@ -8,8 +8,8 @@ GitHub runs one that names no shell, ``bash -e`` on a file. Nothing here is reco
 upstream or from GitHub. Shaped by hand are the stand-ins that the commands find first on
 ``PATH``, a ``uv`` that runs the tests' own Python, a ``curl`` that gives the answer a test
 names and a ``gh`` that starts nothing, each of which writes down its arguments; the answers
-themselves, a status and a content type; and the client modules that the question reads,
-since no render is installed here.
+themselves, a status and a content type; and the client modules that the question reads and
+the metadata of the packages that hold them, since no render is installed here.
 """
 
 import json
@@ -23,7 +23,7 @@ from typing import Any
 
 import pytest
 import yaml
-from helpers import VARIANTS, dependencies, live_pytest_step, package_dir
+from helpers import VARIANTS, dependencies, generate, live_pytest_step, package_dir
 
 # A stand-in writes its arguments as one line of JSON into <name>.jsonl beside it. curl's then
 # answers for its last argument, the address, as curl does: the body on the standard output
@@ -54,7 +54,10 @@ sys.exit(int(os.environ["GH_EXITS"]))
 """
 
 BASE, KEYED = "https://base.example.org", "https://keyed.example.org/api"
-AGENT = "xippios-example/1.2.3 (+https://github.com/xippios)"
+# The family's one form of the User-Agent (conventions §6), which ``ClientConfig.user_agent``
+# of xippios-core composes from the source's slug and the package's version.
+FAMILY_AGENT = "xippios-{}/{} (+https://github.com/xippios)"
+AGENT = FAMILY_AGENT.format("example", "1.2.3")
 Answer = tuple[str, str, int]
 API: Answer = ("401", "application/json", 0)
 GATEWAY: Answer = ("403", "text/html", 0)
@@ -83,19 +86,26 @@ class Ran:
         """The addresses asked, in order."""
         return [args[-1] for args in self.curl]
 
+    @property
+    def agents(self) -> list[str]:
+        """The ``User-Agent`` of each request, in order."""
+        return [args[args.index("--user-agent") + 1] for args in self.curl]
+
 
 def run_step(
     step: dict[str, Any],
     work: Path,
     *,
     clients: dict[str, str] | None = None,
+    installed: dict[str, str] | None = None,
     answers: dict[str, Answer] | None = None,
     env: dict[str, str] | None = None,
     uv_fails: bool = False,
     gh_exits: int = 0,
 ) -> Ran:
-    """``step``'s command in ``work``, with the stand-ins and the client modules ``clients``, each
-    an import path under ``xippios`` and its text."""
+    """``step``'s command in ``work``, with the stand-ins, the client modules ``clients``, each an
+    import path under ``xippios`` and its text, and the metadata of the packages
+    ``installed``, each a slug and the version installed."""
     assert "shell" not in step, "GitHub's default, `bash -e {0}`"
     bin_dir, code, temp = work / "bin", work / "code", work / "temp"
     for directory in [bin_dir, code, temp]:
@@ -107,6 +117,11 @@ def run_step(
         module = code / "xippios" / path.replace(".", "/") / "_client.py"
         module.parent.mkdir(parents=True, exist_ok=True)
         module.write_text(text)
+    for slug, version in (installed or {}).items():
+        name = f"xippios-{slug}"
+        metadata = code / f"{name.replace('-', '_')}-{version}.dist-info" / "METADATA"
+        metadata.parent.mkdir()
+        metadata.write_text(f"Metadata-Version: 2.4\nName: {name}\nVersion: {version}\n")
     script, output = work / "step.sh", work / "output"
     script.write_text(step["run"])
     output.touch()
@@ -252,11 +267,12 @@ def test_nothing_is_requested_after_the_gateways_page(
 
 def test_the_question_is_one_plain_request(dependent: dict[str, Any], tmp_path: Path) -> None:
     """One GET an address, bounded in time, which follows no redirect and tries nothing twice; it
-    names the package as its own client does and carries no other header, so no credential."""
+    carries no header but its ``User-Agent``, so no credential, whether or not a module has
+    a ``config``."""
     clients = {**DEPENDENT, "example.keyed": client(KEYED, agent="")}
     ran = run_step(dependent, tmp_path, clients=clients, answers={BASE: API, KEYED: API})
-    for args, agent in zip(ran.curl, [AGENT, "xippios-example-keyed"], strict=True):
-        assert args[args.index("--user-agent") + 1] == agent, "the module's, else its name"
+    assert ran.asked == [BASE, KEYED]
+    for args in ran.curl:
         assert args[args.index("--max-time") + 1] == "30"
         flags = {arg for arg in args if arg.startswith("-")}
         assert flags == {
@@ -267,6 +283,62 @@ def test_the_question_is_one_plain_request(dependent: dict[str, Any], tmp_path: 
             "--user-agent",
             "--write-out",
         }
+
+
+@pytest.mark.parametrize(
+    ("config", "agent"),
+    [
+        (f"config = SimpleNamespace(user_agent={AGENT!r})\n", AGENT),
+        ("config = SimpleNamespace()\n", FAMILY_AGENT.format("example-keyed", "0.4.2")),
+        ("", FAMILY_AGENT.format("example-keyed", "0.4.2")),
+    ],
+    ids=["config", "config-without-an-agent", "no-config"],
+)
+def test_the_question_sends_the_familys_user_agent(
+    dependent: dict[str, Any], tmp_path: Path, config: str, agent: str
+) -> None:
+    """The ``user_agent`` of a module's ``config`` goes out as it is, whatever version is
+    installed; a module without one is named in the same form, by the slug and the installed
+    version of its own package, as its ``config`` would name it (#386)."""
+    clients = {**DEPENDENT, "example.keyed": client(KEYED, agent="") + config}
+    ran = run_step(
+        dependent,
+        tmp_path,
+        clients=clients,
+        installed={"usda-wasde": "0.7.0", "example-base": "0.3.9", "example-keyed": "0.4.2"},
+        answers={BASE: API, KEYED: API},
+    )
+    assert (ran.code, ran.asked, ran.agents) == (0, [BASE, KEYED], [AGENT, agent])
+
+
+def test_a_package_without_a_version_to_read_keeps_the_familys_form(
+    dependent: dict[str, Any], tmp_path: Path
+) -> None:
+    """Where no metadata names the package's version the question sends ``0.0.0``, which the
+    render's ``_version.py`` gives the ``config`` then, and the next address is asked all
+    the same."""
+    clients = {**DEPENDENT, "example.base": client(BASE, agent="")}
+    ran = run_step(dependent, tmp_path, clients=clients, answers={BASE: API, KEYED: API})
+    assert (ran.code, ran.asked) == (0, [BASE, KEYED])
+    assert ran.agents == [FAMILY_AGENT.format("example-base", "0.0.0"), AGENT]
+
+
+def test_an_import_path_with_an_underscore_sends_its_packages_slug(
+    template_src: Path, tmp_path: Path
+) -> None:
+    """A single-API provider whose slug carries a hyphen overrides ``import_path``
+    (sdk-core ADR-0006), and the question names its package by the slug all the same."""
+    dst = generate(
+        template_src, tmp_path / "repo", source_slug="world-bank", import_path="world_bank"
+    )
+    ran = run_step(
+        question(dst),
+        tmp_path / "run",
+        clients={"world_bank": client(BASE, agent="")},
+        installed={"world-bank": "0.2.1"},
+        answers={BASE: API},
+    )
+    assert ran.agents == [FAMILY_AGENT.format("world-bank", "0.2.1")]
 
 
 @pytest.mark.parametrize(
