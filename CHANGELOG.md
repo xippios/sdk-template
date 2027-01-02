@@ -13,6 +13,53 @@ This file holds the releases after 0.4.0. The sections of 0.4.0 and of every rel
 it stand in `CHANGELOG.md` at the tag `v0.4.0`:
 https://github.com/xippios/sdk-template/blob/v0.4.0/CHANGELOG.md.
 
+## [0.5.1] - 2027-01-02
+
+### Added
+
+- `live.yml` asks once before the live tests whether the upstream admits the runner that then
+  runs them, without a credential and under the family's `User-Agent` (conventions §6), at
+  the package's own `BASE_URL` and at that of each package it depends on, read from the
+  code, so a source fills nothing in. Where a 403 with `text/html` shows that the
+  upstream's gateway refuses the runner, the job `live` asks nothing more, skips its pytest
+  step and ends without a failure, and a second job, `restart`, which alone holds
+  `actions: write` and is handed no secret, starts the workflow again on a new runner, or
+  ends red after the third refusal in a row. Any other answer, or none, lets the tests run
+  as before. (https://github.com/xippios/sdk-template/issues/369,
+  https://github.com/xippios/sdk-template/issues/378,
+  https://github.com/xippios/sdk-template/issues/386)
+  - Hand-apply: `README.md` — in the paragraph of `live.yml` under `## Workflows`, add the
+    sentences on the question and on the job `restart`, its `GH_TOKEN` among them, as a
+    render of this release has them — the update never writes a source's `README.md`, and the
+    paragraph names each variable that a step takes from a secret or the job's token.
+    `CLAUDE.md` — in the paragraph of `live.yml` under `## Commands`, add the two sentences on
+    a run whose runner the gateway refuses, as a render of this release has them — the update
+    never writes a source's `CLAUDE.md`, and such a run skips the tests and may end green.
+
+### Changed
+
+- Step 3 of `/release-prep` takes no run of `live.yml` for a release's live evidence whose
+  runner the upstream's gateway refused, since it skipped the tests: such a run lacks the line
+  `requests sent by the live run: <n>`. A release's count of its live run's requests adds
+  those that the job `live` sends before the tests, one for each address and try.
+  (https://github.com/xippios/sdk-template/issues/369,
+  https://github.com/xippios/sdk-template/issues/378)
+  - Hand-apply: `tests/test_live.py` — where the header calls the line of the requests the
+    count that a release cites, call it the tests' part of that count, as a render of this
+    release has it — the update never writes a source's `tests/test_live.py`, and the count
+    now adds the requests sent before the tests.
+- This repository's tests read the job `live` of the rendered `live.yml` by its name and its
+  pytest step by its command, so that a further job and a further step can stand beside them,
+  while the secrets still stand in that step alone. Nothing that a source renders changes.
+  (https://github.com/xippios/sdk-template/issues/374)
+
+### Fixed
+
+- This repository's own `.secrets.baseline` drops its one entry, which matched no line of
+  `copier.yml` any more, so `pre-commit run --all-files` passes here again instead of
+  writing the file anew and failing. Nothing that a source renders changes.
+  (https://github.com/xippios/sdk-template/issues/383)
+
 ## [0.5.0] - 2026-11-25
 
 ### Added
